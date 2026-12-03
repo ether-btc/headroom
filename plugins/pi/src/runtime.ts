@@ -101,7 +101,7 @@ export class HeadroomRuntime {
 
 	async start(ctx: ExtensionContext): Promise<void> {
 		this.#context = ctx;
-		await this.#syncSession(ctx);
+		const switched = await this.#syncSession(ctx);
 		if (!this.#warningsShown && this.#warnings.length > 0 && ctx.hasUI) {
 			this.#warningsShown = true;
 			try {
@@ -110,7 +110,15 @@ export class HeadroomRuntime {
 				// Host UI failures cannot affect context handling.
 			}
 		}
-		await this.#restoreAndStart();
+		if (switched) {
+			try {
+				await this.#worker.checkHealth();
+			} catch {
+				// Health failure is reflected in worker state, never thrown to the host.
+			}
+		} else {
+			await this.#restoreAndStart();
+		}
 	}
 
 	persistSessionSavings(): Promise<void> {
@@ -197,11 +205,12 @@ export class HeadroomRuntime {
 		messages: ContextEvent["messages"],
 		ctx: ExtensionContext,
 	): Promise<ContextEvent["messages"] | undefined> {
-		const lastTransform = emptyTransformStats();
+		let lastTransform = emptyTransformStats();
 		this.#lastTransform = lastTransform;
 		if (!this.#sessionEnabled) return undefined;
 		this.#context = ctx;
 		await this.#syncSession(ctx);
+		lastTransform = this.#lastTransform;
 		const model = this.#modelEligibility(ctx);
 		this.#modelId = model.modelId;
 		if (!model.eligible) return undefined;
