@@ -104,7 +104,8 @@ export class HeadroomRuntime {
 		const nextSessionFile =
 			ctx.sessionManager?.getSessionFile() ?? undefined;
 		if (nextSessionFile !== this.#sessionFile) {
-			await this.persistSessionSavings();
+			const oldFile = this.#sessionFile;
+			const oldSavings = this.#sessionSavings();
 			this.#sessionFile = nextSessionFile;
 			this.restoreSessionSavings({
 				tokensSaved: 0,
@@ -114,6 +115,11 @@ export class HeadroomRuntime {
 				retrievals: 0,
 			});
 			this.#lastTransform = emptyTransformStats();
+			if (oldFile) {
+				await saveSessionSavings(oldFile, oldSavings).catch(
+					() => undefined,
+				);
+			}
 		} else {
 			this.#sessionFile = nextSessionFile;
 		}
