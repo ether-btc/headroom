@@ -86,18 +86,18 @@ export function registerHeadroomExtension(
     }
   });
 
-  pi.on("tool_result", (event, ctx) => {
+  pi.on("tool_result", async (event, ctx) => {
     try {
-      runtime?.observeToolResult(event, ctx);
+      await runtime?.observeToolResult(event, ctx);
     } catch {
       return undefined;
     }
     return undefined;
   });
 
-  pi.on("context", (event, ctx) => {
+  pi.on("context", async (event, ctx) => {
     try {
-      const messages = runtime?.transform(event.messages, ctx);
+      const messages = await runtime?.transform(event.messages, ctx);
       return messages ? { messages } : undefined;
     } catch {
       return undefined;

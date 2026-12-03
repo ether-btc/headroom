@@ -138,7 +138,7 @@ describe("live extension benchmark", () => {
       let transformed: ContextEvent["messages"] | undefined;
       for (let index = 0; index < transformRuns; index += 1) {
         const started = performance.now();
-        transformed = runtime.transform(
+        transformed = await runtime.transform(
           messages as ContextEvent["messages"],
           ctx,
         );

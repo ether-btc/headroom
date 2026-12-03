@@ -128,18 +128,18 @@ describe("HeadroomRuntime", () => {
 		});
 		const ctx = context();
 
-		runtime.start(ctx);
+		await runtime.start(ctx);
 		await vi.waitFor(() =>
 			expect(runtime.snapshot().worker.state).toBe("offline"),
 		);
 		expect(ctx.ui.setStatus).not.toHaveBeenCalled();
 
-		runtime.observeToolResult(event(), ctx);
+		await runtime.observeToolResult(event(), ctx);
 		expect(ctx.ui.setStatus).toHaveBeenCalledWith(
 			"headroom",
 			"Headroom offline",
 		);
-		runtime.stop();
+		await runtime.stop();
 	});
 
 	it("bypasses known context windows below the configured threshold", async () => {
@@ -151,13 +151,13 @@ describe("HeadroomRuntime", () => {
 			client: client({ compress }),
 		});
 		const ctx = context(19_999);
-		runtime.start(ctx);
+		await runtime.start(ctx);
 
-		runtime.observeToolResult(event(), ctx);
+		await runtime.observeToolResult(event(), ctx);
 		await flushMicrotasks();
 
 		expect(compress).not.toHaveBeenCalled();
-		runtime.stop();
+		await runtime.stop();
 	});
 
 	it("keeps unknown models eligible and labels them unknown", async () => {
@@ -169,37 +169,37 @@ describe("HeadroomRuntime", () => {
 			client: client({ compress }),
 		});
 		const ctx = context(null);
-		runtime.start(ctx);
+		await runtime.start(ctx);
 
-		runtime.observeToolResult(event(), ctx);
+		await runtime.observeToolResult(event(), ctx);
 		await vi.waitFor(() => expect(compress).toHaveBeenCalledTimes(1));
 
 		expect(compress.mock.calls[0]?.[1]).toBe("unknown");
-		runtime.stop();
+		await runtime.stop();
 	});
 
-	it("queues tool observations without returning a replacement", () => {
+	it("queues tool observations without returning a replacement", async () => {
 		const runtime = new HeadroomRuntime({ config: config(), client: client() });
 		const ctx = context();
 
-		expect(runtime.observeToolResult(event(), ctx)).toBeUndefined();
-		runtime.stop();
+		expect(await runtime.observeToolResult(event(), ctx)).toBeUndefined();
+		await runtime.stop();
 	});
 
-	it("queues resume candidates without synchronous UI work", () => {
+	it("queues resume candidates without synchronous UI work", async () => {
 		const runtime = new HeadroomRuntime({ config: config(), client: client() });
 		const ctx = context();
 		const old = message("1", "x".repeat(20));
 		const recent = message("2", "recent".repeat(4));
 
 		expect(
-			runtime.transform([old, recent] as ContextEvent["messages"], ctx),
+			await runtime.transform([old, recent] as ContextEvent["messages"], ctx),
 		).toBeUndefined();
 		expect(ctx.ui.setStatus).not.toHaveBeenCalled();
-		runtime.stop();
+		await runtime.stop();
 	});
 
-	it("substitutes only a prepared cold result", () => {
+	it("substitutes only a prepared cold result", async () => {
 		const cache = new PreparedCache(1_000_000);
 		const old = message("1", "x".repeat(20));
 		const recent = message("2", "recent".repeat(4));
@@ -212,7 +212,7 @@ describe("HeadroomRuntime", () => {
 		});
 		const ctx = context();
 
-		const result = runtime.transform(
+		const result = await runtime.transform(
 			[old, recent] as ContextEvent["messages"],
 			ctx,
 		);
@@ -223,10 +223,10 @@ describe("HeadroomRuntime", () => {
 			text: prepared.compressedText,
 		});
 		expect(result?.[1]).toBe(recent);
-		runtime.stop();
+		await runtime.stop();
 	});
 
-	it("reports only substitutions applied by the latest context transform", () => {
+	it("reports only substitutions applied by the latest context transform", async () => {
 		const cache = new PreparedCache(1_000_000);
 		const old = message("1", "x".repeat(20));
 		const recent = message("2", "recent".repeat(4));
@@ -243,7 +243,7 @@ describe("HeadroomRuntime", () => {
 		});
 		const ctx = context();
 
-		runtime.transform([old, recent] as ContextEvent["messages"], ctx);
+		await runtime.transform([old, recent] as ContextEvent["messages"], ctx);
 
 		expect(runtime.snapshot().lastTransform).toEqual({
 			substitutions: 1,
@@ -255,7 +255,7 @@ describe("HeadroomRuntime", () => {
 			bytesSaved: 15,
 		});
 
-		runtime.transform([recent] as ContextEvent["messages"], ctx);
+		await runtime.transform([recent] as ContextEvent["messages"], ctx);
 		expect(runtime.snapshot().lastTransform).toEqual({
 			substitutions: 0,
 			tokensBefore: 0,
@@ -265,7 +265,7 @@ describe("HeadroomRuntime", () => {
 			bytesAfter: 0,
 			bytesSaved: 0,
 		});
-		runtime.stop();
+		await runtime.stop();
 	});
 
 	it("restores session savings after reload or resume", async () => {
@@ -343,7 +343,7 @@ describe("HeadroomRuntime", () => {
 		await resumedB.stop();
 		await runtime.stop();
 	});
-	it("turns off substitution without clearing prepared state", () => {
+	it("turns off substitution without clearing prepared state", async () => {
 		const cache = new PreparedCache(1_000_000);
 		const old = message("1", "x".repeat(20));
 		const recent = message("2", "recent".repeat(4));
@@ -356,13 +356,13 @@ describe("HeadroomRuntime", () => {
 
 		runtime.setSessionEnabled(false);
 		expect(
-			runtime.transform([old, recent] as ContextEvent["messages"], context()),
+			await runtime.transform([old, recent] as ContextEvent["messages"], context()),
 		).toBeUndefined();
 		expect(cache.get(entry(old).key)).toBeDefined();
-		runtime.stop();
+		await runtime.stop();
 	});
 
-	it("lets the session command enable a disabled default", () => {
+	it("lets the session command enable a disabled default", async () => {
 		const cache = new PreparedCache(1_000_000);
 		const old = message("1", "x".repeat(20));
 		const recent = message("2", "recent".repeat(4));
@@ -375,9 +375,9 @@ describe("HeadroomRuntime", () => {
 
 		runtime.setSessionEnabled(true);
 		expect(
-			runtime.transform([old, recent] as ContextEvent["messages"], context()),
+			await runtime.transform([old, recent] as ContextEvent["messages"], context()),
 		).toBeDefined();
-		runtime.stop();
+		await runtime.stop();
 	});
 
 	it("retrieves locally, then remotely, then returns an actionable miss", async () => {
@@ -407,7 +407,7 @@ describe("HeadroomRuntime", () => {
 		await expect(runtime.retrieve("offline-hash")).resolves.toBe(
 			"Headroom retrieval miss for offline-hash. Rerun the originating tool.",
 		);
-		runtime.stop();
+		await runtime.stop();
 	});
 });
 

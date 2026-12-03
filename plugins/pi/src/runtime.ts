@@ -101,28 +101,7 @@ export class HeadroomRuntime {
 
 	async start(ctx: ExtensionContext): Promise<void> {
 		this.#context = ctx;
-		const nextSessionFile =
-			ctx.sessionManager?.getSessionFile() ?? undefined;
-		if (nextSessionFile !== this.#sessionFile) {
-			const oldFile = this.#sessionFile;
-			const oldSavings = this.#sessionSavings();
-			this.#sessionFile = nextSessionFile;
-			this.restoreSessionSavings({
-				tokensSaved: 0,
-				tokensBefore: 0,
-				tokensAfter: 0,
-				bytesSaved: 0,
-				retrievals: 0,
-			});
-			this.#lastTransform = emptyTransformStats();
-			if (oldFile) {
-				await saveSessionSavings(oldFile, oldSavings).catch(
-					() => undefined,
-				);
-			}
-		} else {
-			this.#sessionFile = nextSessionFile;
-		}
+		await this.#syncSession(ctx);
 		if (!this.#warningsShown && this.#warnings.length > 0 && ctx.hasUI) {
 			this.#warningsShown = true;
 			try {
@@ -151,9 +130,47 @@ export class HeadroomRuntime {
 		this.#retrievals = savings.retrievals;
 	}
 
-	observeToolResult(event: ToolResultEvent, ctx: ExtensionContext): undefined {
-		if (!this.#sessionEnabled) return undefined;
+	async #syncSession(ctx: ExtensionContext): Promise<boolean> {
+		const nextSessionFile =
+			ctx.sessionManager?.getSessionFile() ?? undefined;
+		if (nextSessionFile === this.#sessionFile) return false;
+		const oldFile = this.#sessionFile;
+		const oldSavings = this.#sessionSavings();
+		this.#sessionFile = nextSessionFile;
+		this.restoreSessionSavings({
+			tokensSaved: 0,
+			tokensBefore: 0,
+			tokensAfter: 0,
+			bytesSaved: 0,
+			retrievals: 0,
+		});
+		this.#lastTransform = emptyTransformStats();
+		if (oldFile) {
+			await saveSessionSavings(oldFile, oldSavings).catch(() => undefined);
+		}
+		const generation = this.#restoreGeneration;
+		const savings = await loadSessionSavings(this.#sessionFile);
+		if (generation === this.#restoreGeneration) {
+			this.#tokensSaved += savings.tokensSaved;
+			this.#tokensBefore += savings.tokensBefore;
+			this.#tokensAfter += savings.tokensAfter;
+			this.#bytesSaved += savings.bytesSaved;
+			this.#retrievals += savings.retrievals;
+			if (
+				savings.tokensSaved > 0 ||
+				savings.retrievals > 0 ||
+				this.#tokensSaved > 0
+			) {
+				this.#activity = true;
+			}
+		}
+		return true;
+	}
+
+	async observeToolResult(event: ToolResultEvent, ctx: ExtensionContext): Promise<void> {
+		if (!this.#sessionEnabled) return;
 		this.#context = ctx;
+		await this.#syncSession(ctx);
 		const model = this.#modelEligibility(ctx);
 		this.#modelId = model.modelId;
 		if (!model.eligible) return undefined;
@@ -176,14 +193,15 @@ export class HeadroomRuntime {
 		return undefined;
 	}
 
-	transform(
+	async transform(
 		messages: ContextEvent["messages"],
 		ctx: ExtensionContext,
-	): ContextEvent["messages"] | undefined {
+	): Promise<ContextEvent["messages"] | undefined> {
 		const lastTransform = emptyTransformStats();
 		this.#lastTransform = lastTransform;
 		if (!this.#sessionEnabled) return undefined;
 		this.#context = ctx;
+		await this.#syncSession(ctx);
 		const model = this.#modelEligibility(ctx);
 		this.#modelId = model.modelId;
 		if (!model.eligible) return undefined;

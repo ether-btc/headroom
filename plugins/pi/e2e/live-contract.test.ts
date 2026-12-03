@@ -150,7 +150,7 @@ describe("live Headroom contract", () => {
 		const old = toolResult("live-contract", originalText);
 		const recent = toolResult("recent", "recent".repeat(10));
 		const rawBefore = structuredClone([old, recent]);
-		const transformed = runtime.transform(
+		const transformed = await runtime.transform(
 			[old, recent] as never,
 			context(modelB),
 		);
